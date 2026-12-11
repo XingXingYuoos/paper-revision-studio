@@ -1,0 +1,491 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#ffffff">
+<title>Paper Revision Studio · 论文修改工作台</title>
+<link rel="stylesheet" href="/style.css?v=2.0.2-ui1">
+</head>
+<body>
+<div class="app-shell" id="app-shell" data-mobile="detail">
+  <!-- Translucent Topbar -->
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-mark" id="brand-mark" aria-hidden="true">PR</div>
+      <div class="brand-text">
+        <div class="brand-name-row">
+          <span class="brand-name" id="brand-name">Paper Revision</span>
+          <span class="brand-sep">·</span>
+          <span class="brand-sub-title">论文修改工作台</span>
+        </div>
+        <div class="brand-caption">
+          <span id="brand-venue">LaTeX Manuscript</span>
+          <span class="dot">·</span>
+          <a id="overleaf-link" target="_blank" rel="noopener">本地离线模式</a>
+        </div>
+      </div>
+    </div>
+
+    <div class="top-actions">
+      <span class="save-status" id="save-status" role="status" aria-live="polite">正在连接…</span>
+      <button class="btn btn-quiet" id="btn-sync" aria-label="同步 Overleaf" title="从 Overleaf 拉取最新 main.tex 并校验锚点">
+        <svg class="icon" viewBox="0 0 20 20"><path d="M16.5 10a6.5 6.5 0 1 1-1.9-4.6M16.5 3.5v3.5H13"/></svg>
+        <span class="hide-sm">同步 Overleaf</span>
+      </button>
+      <button class="btn btn-quiet" id="btn-pdf" aria-label="预览 PDF" title="在线预览最新编译的 PDF">
+        <svg class="icon" viewBox="0 0 20 20"><path d="M6 2.8h5.6L15.8 7v10.2H6z"/><path d="M11.6 2.8V7h4.2M8.2 11h5.4M8.2 13.8h3.6"/></svg>
+        <span class="hide-sm">预览 PDF</span>
+      </button>
+      <div class="menu-wrap">
+        <button class="btn btn-quiet" id="btn-more" aria-haspopup="true" aria-expanded="false">
+          <span>更多</span>
+          <svg class="icon icon-xs" viewBox="0 0 16 16"><path d="M4.5 6.2 8 9.8l3.5-3.6"/></svg>
+        </button>
+        <div class="popover-menu" id="more-menu" hidden>
+          <button id="act-history">推送与编译历史</button>
+          <button id="act-compile-only">仅在 Overleaf 重新编译</button>
+          <div class="menu-divider"></div>
+          <button id="act-export-md">导出修订报告 · Markdown</button>
+          <button id="act-export-json">下载状态备份 · JSON</button>
+          <button id="act-import-json">恢复状态备份 · JSON</button>
+          <div class="menu-divider"></div>
+          <button id="act-reload-ms">重载稿件目录</button>
+        </div>
+      </div>
+      <button class="btn btn-amber-soft" id="btn-zh-sync-list" hidden title="查看您直接修改过中文、待同步到英文 LaTeX 的章节">
+        <svg class="icon" viewBox="0 0 20 20"><path d="M3.5 5.5h8M7.5 3.5v2m2.5 0c-.6 3-2.5 5.8-5.5 7.5m1.3-5.2c1 1.7 2.4 3.4 4.2 4.7M11.5 16.5l2.7-7.5 2.8 7.5m-4.7-2.2h3.9"/></svg>
+        <span>待译英文</span>
+        <span class="push-badge amber-badge" id="zh-sync-badge">0</span>
+      </button>
+      <button class="btn btn-primary" id="btn-push">
+        <svg class="icon" viewBox="0 0 20 20"><path d="M10 14V4m-3.6 3.6L10 4l3.6 3.6M4 15.5h12"/></svg>
+        <span>推送至 Overleaf</span>
+        <span class="push-badge" id="push-count-badge">0</span>
+      </button>
+      <input type="file" id="import-file" accept=".json,application/json" hidden>
+    </div>
+  </header>
+
+  <!-- Manuscript Section Navigation Bar -->
+  <div class="section-bar">
+    <nav class="section-nav" id="section-nav" role="tablist" aria-label="论文目录"></nav>
+    <div class="overall-progress">
+      <div class="progress-stats">
+        <span>已确认 <b id="stat-approved">0</b> / <span id="stat-proposed">0</span></span>
+        <span class="sep">·</span>
+        <span>已推送 <b id="stat-pushed">0</b></span>
+      </div>
+      <div class="progress-track"><div class="progress-fill" id="progress-fill"></div></div>
+    </div>
+  </div>
+
+  <!-- Mobile / Narrow Viewport Switcher -->
+  <div class="mobile-toggle">
+    <button id="mob-list" aria-pressed="false">文章修改目录</button>
+    <button id="mob-detail" aria-pressed="true">三栏定稿</button>
+  </div>
+
+  <!-- Main Workspace -->
+  <main class="workspace" id="workspace">
+    <!-- Left Pane: Compact Collapsible Manuscript Directory -->
+    <aside class="panel outline-panel" aria-label="文章修改目录">
+      <div class="outline-head">
+        <div>
+          <div class="kicker">MANUSCRIPT DIRECTORY</div>
+          <h1 class="panel-title">章节目录 <small id="list-count"></small></h1>
+        </div>
+        <button class="btn btn-sm btn-subtle" id="btn-approve-section" title="将当前视图中有修订提案的章节全部标为已确认">全部确认</button>
+      </div>
+
+      <div class="outline-controls">
+        <div class="search-capsule">
+          <svg class="icon" viewBox="0 0 20 20"><circle cx="8.8" cy="8.8" r="5.3"/><path d="m12.8 12.8 4 4"/></svg>
+          <input id="search-input" type="search" aria-label="搜索章节、原文、修改或批注" placeholder="搜索章节、原文、修改或批注…" autocomplete="off">
+          <button id="search-clear" class="search-clear" hidden aria-label="清空">×</button>
+        </div>
+        <div class="control-row">
+          <div class="segment" id="filter-segment" role="group" aria-label="筛选范围" style="width:100%;justify-content:space-between;">
+            <button data-filter="all" aria-pressed="true" style="flex:1;">全文</button>
+            <button data-filter="pending" aria-pressed="false" style="flex:1;">待审</button>
+            <button data-filter="approved" aria-pressed="false" style="flex:1;">已确认</button>
+            <button data-filter="pushed" aria-pressed="false" style="flex:1;">已推送</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="outline-list" id="outline-list" tabindex="0"></div>
+
+      <div class="outline-foot">
+        <span class="legend-inline">
+          <span class="leg-red">原稿标红</span>
+          <span class="dot">·</span>
+          <span class="leg-bold">AI 加粗</span>
+        </span>
+        <span class="kbd-hint"><kbd>[</kbd> 目录 <kbd>↑</kbd><kbd>↓</kbd></span>
+      </div>
+    </aside>
+
+    <!-- Right Pane: Three-Pane Precision Revision Studio -->
+    <section class="panel inspector-panel" id="inspector-panel" aria-label="三栏修订定稿区">
+      <div class="inspector-sticky">
+        <div class="inspector-crumb-row">
+          <div class="crumb-left">
+            <button class="btn btn-sm btn-quiet sidebar-toggle-btn" id="btn-toggle-sidebar" title="收起/展开左侧目录，获得全屏宽敞三栏视图 (快捷键 [)">
+              <svg class="icon" viewBox="0 0 20 20"><rect x="3" y="4" width="14" height="12" rx="2"/><path d="M8 4v12"/></svg>
+              <span id="sidebar-toggle-label">收起目录</span>
+            </button>
+            <span class="crumb-divider"></span>
+            <span class="crumb-sec" id="ins-section">Section</span>
+            <span class="crumb-arrow">›</span>
+            <span class="crumb-code" id="ins-code">Code</span>
+            <span class="crumb-line" id="ins-line"></span>
+            <span class="anchor-pill" id="ins-anchor-pill" hidden></span>
+          </div>
+          <div class="decision-bar" role="group" aria-label="审定结论">
+            <button class="dec-btn dec-approve" id="btn-mark-approved" title="确认采用最终定稿并加入 Overleaf 推送清单 (快捷键 A)">
+              <svg class="icon" viewBox="0 0 20 20"><path d="M4.5 10.5 8.2 14.2 15.8 6.4"/></svg>
+              <span>确认修改</span>
+            </button>
+            <button class="dec-btn dec-rework" id="btn-mark-rework" title="标记为需再改并填写批注 (快捷键 N)">
+              <svg class="icon" viewBox="0 0 20 20"><path d="M4.5 10a5.5 5.5 0 1 1 1.6 3.9M4.5 14v-4h4"/></svg>
+              <span>需再改</span>
+            </button>
+            <button class="dec-btn dec-keep" id="btn-mark-keep" title="保持原文不变">
+              <span>暂不改</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="inspector-title-row">
+          <h2 class="inspector-title" id="ins-title">加载中…</h2>
+          <div class="view-toolbar">
+            <div class="segment" id="view-segment" role="group" aria-label="对比视图">
+              <button data-view="tri" aria-pressed="true" title="同时并排查看：原稿 | AI 拟改 | 我的最终定稿">三栏定稿</button>
+              <button data-view="inline" aria-pressed="false" title="左栏行内修订对照，右栏直接打磨最终定稿">行内+定稿</button>
+              <button data-view="stacked" aria-pressed="false" title="上下纵向展开三块完整内容">上下三块</button>
+            </div>
+            <div class="segment" id="ins-lang-segment" role="group" aria-label="显示语言">
+              <button data-lang="both" aria-pressed="true">中英</button>
+              <button data-lang="zh" aria-pressed="false">仅中文</button>
+              <button data-lang="en" aria-pressed="false">仅 EN</button>
+            </div>
+            <div class="toggle-group">
+              <button class="chip-toggle" id="tog-sync-scroll" aria-pressed="true" title="三栏同时滚动时自动按比例保持段落对齐">同步滚动</button>
+              <button class="chip-toggle" id="tog-strike" aria-pressed="false" title="为标红原文添加删除线">删除线</button>
+              <button class="chip-toggle" id="tog-tint" aria-pressed="true" title="为加粗新文保留极淡蓝底衬">淡蓝底</button>
+              <button class="chip-toggle" id="tog-clean-tex" aria-pressed="true" title="将英文 \\citep{} 折叠为简洁引用胶囊，不影响实际推送的 LaTeX 源码">净读 LaTeX</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="inspector-scroll" id="inspector-scroll">
+        <div class="diff-canvas" id="diff-canvas">
+
+          <!-- ==================== BLOCK 1: CHINESE THREE-PANE STUDIO ==================== -->
+          <section class="lang-block zh-studio" id="zh-studio">
+            <div class="lang-block-head">
+              <div class="lang-title">
+                <span class="lang-tag">ZH</span>
+                <span>中文三栏定稿</span>
+                <span class="lang-hint">左看原稿 · 中看 AI 拟改 · 右写最终定稿（悬停任意段落可一键「采用此段 →」）</span>
+                <span class="sync-pill" id="zh-sync-pill" hidden>中文已改 · 待同步英文</span>
+              </div>
+              <div class="lang-stats">
+                <span id="zh-diff-stats"></span>
+                <button class="btn btn-sm btn-quiet" id="btn-toggle-orig-zh" aria-pressed="false" title="若中文原稿译文有不准确之处，可展开微调原稿译文基准">校对原稿译文</button>
+                <button class="btn btn-sm btn-quiet" id="btn-jump-en" title="平滑滚动到下方英文 LaTeX 三栏">跳转英文 ↓</button>
+              </div>
+            </div>
+
+            <!-- Optional collapsible Chinese original translation override -->
+            <div class="orig-override-box" id="orig-zh-editor-wrap" hidden>
+              <div class="orig-override-head">
+                <span><strong>校对中文原稿基准</strong>（此处修改的是左栏“中文原稿”，不会改变 Overleaf 英文锚点）</span>
+                <button class="btn btn-sm btn-quiet" id="btn-reset-orig-zh">恢复默认译文</button>
+              </div>
+              <textarea id="orig-zh-editor" class="direct-zh-textarea orig-textarea" rows="4" placeholder="中文原稿基准…"></textarea>
+            </div>
+
+            <!-- Three-Pane Stage (ZH) -->
+            <div class="tri-stage" id="zh-tri-stage" data-view="tri" data-lang="zh">
+              <!-- Pane 1: Original -->
+              <div class="tri-pane pane-orig" id="zh-pane-orig-wrap">
+                <div class="tri-pane-head">
+                  <div class="tri-pane-title">
+                    <span class="label-dot dot-red"></span>
+                    <span class="pane-name">① 原稿</span>
+                    <span class="pane-sub">改动处标红</span>
+                  </div>
+                  <div class="tri-pane-actions">
+                    <button class="pane-mini-btn" id="btn-zh-adopt-orig" title="用完整原稿覆盖右侧最终定稿（可撤销）">全用 →</button>
+                    <button class="pane-mini-btn" id="btn-zh-copy-orig" title="复制原稿全文">复制</button>
+                  </div>
+                </div>
+                <div class="tri-pane-body" id="zh-scroll-orig" data-sync-pane="orig">
+                  <div class="tri-prose" id="zh-pane-orig"></div>
+                </div>
+              </div>
+
+              <!-- Pane 2: AI Proposed (Immutable Reference) -->
+              <div class="tri-pane pane-ai" id="zh-pane-ai-wrap">
+                <div class="tri-pane-head">
+                  <div class="tri-pane-title">
+                    <span class="label-dot dot-bold"></span>
+                    <span class="pane-name" id="zh-ai-pane-name">② AI 拟改</span>
+                    <span class="pane-sub" id="zh-ai-pane-sub">新改处加粗</span>
+                  </div>
+                  <div class="tri-pane-actions">
+                    <button class="pane-mini-btn accent" id="btn-zh-adopt-ai" title="用完整 AI 拟改稿覆盖右侧最终定稿（可撤销）">全用 →</button>
+                    <button class="pane-mini-btn" id="btn-zh-copy-ai" title="复制 AI 拟改全文">复制</button>
+                  </div>
+                </div>
+                <div class="tri-pane-body" id="zh-scroll-ai" data-sync-pane="ai">
+                  <div class="tri-prose" id="zh-pane-ai"></div>
+                </div>
+              </div>
+
+              <!-- Pane 3: Owner Final Draft (Live Editable + Instant Diff Verify) -->
+              <div class="tri-pane pane-final" id="zh-pane-final-wrap">
+                <div class="tri-pane-head">
+                  <div class="tri-pane-title">
+                    <span class="label-dot dot-edit"></span>
+                    <span class="pane-name">③ 最终定稿</span>
+                    <span class="origin-pill" id="zh-final-origin">同 AI 稿</span>
+                    <span class="count-pill" id="zh-final-count">0 字</span>
+                  </div>
+                  <div class="tri-pane-actions">
+                    <div class="mini-seg" id="zh-final-mode" role="group" aria-label="定稿栏视图">
+                      <button data-fmode="edit" aria-pressed="true">编辑</button>
+                      <button data-fmode="vs-orig" aria-pressed="false" title="查看我的定稿相对原稿的红/粗差异">比原稿</button>
+                      <button data-fmode="vs-ai" aria-pressed="false" title="查看我的定稿相对 AI 拟改的微调之处">比 AI</button>
+                    </div>
+                    <button class="pane-mini-btn" id="btn-zh-undo" hidden title="撤销上一次段落或整节采用操作">撤销</button>
+                    <button class="pane-mini-btn" id="btn-copy-zh" title="复制最终定稿中文">复制</button>
+                  </div>
+                </div>
+                <div class="tri-pane-body is-editor-body" id="zh-scroll-final" data-sync-pane="final">
+                  <textarea id="zh-inline-editor" class="tri-textarea" placeholder="直接在这里打磨您的最终定稿，实时自动保存…"></textarea>
+                  <div class="tri-prose pane-diff-preview" id="zh-final-diff" hidden></div>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <!-- ==================== BLOCK 2: ENGLISH LATEX THREE-PANE STUDIO ==================== -->
+          <section class="lang-block en-studio" id="en-studio">
+            <div class="lang-block-head">
+              <div class="lang-title">
+                <span class="lang-tag">EN · LaTeX</span>
+                <span>英文 Overleaf 三栏定稿</span>
+                <span class="lang-hint">右栏内容即一键推送至 Overleaf main.tex 的真实源码</span>
+              </div>
+              <div class="lang-stats">
+                <span id="en-diff-stats"></span>
+                <button class="btn btn-sm btn-quiet" id="btn-mark-en-synced" hidden title="您已手工更新右栏英文 LaTeX，点击清除待译标记">标为已同步</button>
+                <button class="btn btn-sm btn-quiet" id="btn-jump-zh" title="平滑回到上方中文三栏">回到中文 ↑</button>
+              </div>
+            </div>
+
+            <!-- Three-Pane Stage (EN) -->
+            <div class="tri-stage" id="en-tri-stage" data-view="tri" data-lang="en">
+              <!-- Pane 1: Overleaf Original -->
+              <div class="tri-pane pane-orig" id="en-pane-orig-wrap">
+                <div class="tri-pane-head">
+                  <div class="tri-pane-title">
+                    <span class="label-dot dot-red"></span>
+                    <span class="pane-name">① Overleaf 原稿</span>
+                    <span class="pane-sub">改动处标红</span>
+                  </div>
+                  <div class="tri-pane-actions">
+                    <button class="pane-mini-btn" id="btn-en-adopt-orig" title="用 Overleaf 原稿覆盖右栏最终 LaTeX（可撤销）">全用 →</button>
+                    <button class="pane-mini-btn" id="btn-en-copy-orig" title="复制原稿 LaTeX">复制</button>
+                  </div>
+                </div>
+                <div class="tri-pane-body" id="en-scroll-orig" data-sync-pane="orig">
+                  <div class="tri-prose en-prose" id="en-pane-orig"></div>
+                </div>
+              </div>
+
+              <!-- Pane 2: AI Proposed LaTeX -->
+              <div class="tri-pane pane-ai" id="en-pane-ai-wrap">
+                <div class="tri-pane-head">
+                  <div class="tri-pane-title">
+                    <span class="label-dot dot-bold"></span>
+                    <span class="pane-name" id="en-ai-pane-name">② AI 拟改</span>
+                    <span class="pane-sub" id="en-ai-pane-sub">新改处加粗</span>
+                  </div>
+                  <div class="tri-pane-actions">
+                    <button class="pane-mini-btn accent" id="btn-en-adopt-ai" title="用 AI 拟改 LaTeX 覆盖右栏最终定稿（可撤销）">全用 →</button>
+                    <button class="pane-mini-btn" id="btn-en-copy-ai" title="复制 AI 拟改 LaTeX">复制</button>
+                  </div>
+                </div>
+                <div class="tri-pane-body" id="en-scroll-ai" data-sync-pane="ai">
+                  <div class="tri-prose en-prose" id="en-pane-ai"></div>
+                </div>
+              </div>
+
+              <!-- Pane 3: Final Pushable LaTeX -->
+              <div class="tri-pane pane-final" id="en-pane-final-wrap">
+                <div class="tri-pane-head">
+                  <div class="tri-pane-title">
+                    <span class="label-dot dot-edit"></span>
+                    <span class="pane-name">③ 最终推送 LaTeX</span>
+                    <span class="origin-pill" id="en-final-origin">同 AI 稿</span>
+                    <span class="count-pill" id="en-final-count">0 words</span>
+                  </div>
+                  <div class="tri-pane-actions">
+                    <div class="mini-seg" id="en-final-mode" role="group" aria-label="英文定稿栏视图">
+                      <button data-fmode="edit" aria-pressed="true">编辑</button>
+                      <button data-fmode="vs-orig" aria-pressed="false" title="查看最终 LaTeX 相对 Overleaf 原稿的差异">比原稿</button>
+                      <button data-fmode="vs-ai" aria-pressed="false" title="查看最终 LaTeX 相对 AI 拟改的微调">比 AI</button>
+                    </div>
+                    <button class="pane-mini-btn" id="btn-en-undo" hidden title="撤销上一次英文采用操作">撤销</button>
+                    <button class="pane-mini-btn" id="btn-copy-en" title="复制最终 LaTeX 源码">复制</button>
+                  </div>
+                </div>
+                <div class="tri-pane-body is-editor-body" id="en-scroll-final" data-sync-pane="final">
+                  <textarea id="en-inline-editor" class="tri-textarea en-textarea" lang="en" spellcheck="true" placeholder="这里即为一键推送至 Overleaf main.tex 的最终英文 LaTeX 源码…"></textarea>
+                  <div class="tri-prose en-prose pane-diff-preview" id="en-final-diff" hidden></div>
+                </div>
+              </div>
+            </div>
+          </section>
+        </div>
+
+        <!-- Change Summary & Owner Note Side-by-Side Compact Footer Grid -->
+        <div class="meta-footer-grid">
+          <div class="meta-card" id="rationale-card">
+            <div class="meta-card-head">
+              <span class="kicker">CHANGE SUMMARY &amp; EVIDENCE</span>
+              <span class="meta-subtitle">修改要点与实证核验</span>
+            </div>
+            <ul class="change-list" id="change-list"></ul>
+            <div class="evidence-box" id="evidence-box" hidden></div>
+          </div>
+
+          <div class="note-card">
+            <div class="note-head">
+              <div>
+                <span class="kicker">OWNER REVIEW NOTE</span>
+                <span class="note-subtitle">我的审阅批注（自动保存，AI 下轮改稿可直接读取）</span>
+              </div>
+              <span class="note-saved" id="note-saved"></span>
+            </div>
+            <textarea id="owner-note" rows="4" placeholder="在这里写下您对本节的修改意见（例如：某句语气再克制一点、保留原稿某句、某数据需再核）…"></textarea>
+          </div>
+        </div>
+
+        <div class="inspector-nav-foot">
+          <button class="btn btn-subtle" id="btn-prev">← 上一节</button>
+          <button class="btn btn-subtle" id="btn-next">下一节 →</button>
+        </div>
+      </div>
+    </section>
+  </main>
+</div>
+
+<!-- Push & Compile to Overleaf Dialog -->
+<dialog id="push-dialog" class="studio-dialog">
+  <div class="dialog-head">
+    <div>
+      <div class="kicker">OVERLEAF ONE-CLICK DEPLOY</div>
+      <h2>一键推送已确认修改至 Overleaf 并编译</h2>
+    </div>
+    <button class="btn btn-quiet btn-sm" data-close="push-dialog" aria-label="关闭">✕</button>
+  </div>
+  <div class="dialog-body" id="push-dialog-body">
+    <div id="push-step-config">
+      <p class="dialog-lead">目标项目：<a id="push-target-link" target="_blank" rel="noopener">未配置 Overleaf</a>（<code id="push-tex-file">main.tex</code>）。推送前系统默认强制在 Overleaf 历史中创建可回滚快照（创建失败将自动中止写入），仅写入您勾选确认的章节最终定稿。</p>
+      <div class="evidence-box" id="push-offline-hint" hidden>当前为本地离线模式：请先复制 <code>.env.example</code> 为 <code>.overleaf.env</code> 并填入 <code>OVERLEAF_MCP_URL</code> 与 <code>OVERLEAF_TOKEN</code>，重启服务后即可一键推送并云端编译。</div>
+      <div class="push-list-head">
+        <span>待推送章节清单</span>
+        <span id="push-selected-summary" class="muted"></span>
+      </div>
+      <div class="push-checklist" id="push-checklist"></div>
+      <div class="push-options">
+        <label class="opt-row">
+          <input type="checkbox" id="opt-track-changes">
+          <span><strong>以 Overleaf Track Changes 修订痕迹写入</strong>（不勾选则直接替换正文，默认强制先建历史版本快照）</span>
+        </label>
+        <label class="opt-row">
+          <input type="checkbox" id="opt-allow-skip-snapshot">
+          <span><strong>快照失败时仍允许继续写入</strong>（默认关闭以防无备份覆写；仅在不支持版本标签的自建 Overleaf CE 上按需勾选）</span>
+        </label>
+        <label class="opt-input">
+          <span>Overleaf 历史版本备注（推送前自动保存快照）</span>
+          <input type="text" id="opt-version-comment" maxlength="120" placeholder="例如：Before Introduction Revision">
+        </label>
+      </div>
+    </div>
+    <div id="push-step-running" hidden>
+      <div class="running-box">
+        <div class="spinner"></div>
+        <div class="running-title" id="running-title">正在推送并触发 Overleaf 云端编译…</div>
+        <div class="running-sub">1. 校验锚点并创建 Overleaf 历史快照 → 2. 写入确认修改 → 3. 在线 pdfLaTeX 编译 → 4. 缓存最新 PDF</div>
+      </div>
+    </div>
+    <div id="push-step-result" hidden></div>
+  </div>
+  <div class="dialog-actions" id="push-dialog-actions">
+    <button class="btn btn-subtle" data-close="push-dialog">取消</button>
+    <button class="btn btn-primary" id="btn-confirm-push">确认推送并立即编译</button>
+  </div>
+</dialog>
+
+<!-- PDF Preview Dialog -->
+<dialog id="pdf-dialog" class="studio-dialog dialog-wide">
+  <div class="dialog-head">
+    <div>
+      <div class="kicker">COMPILED PDF PREVIEW</div>
+      <h2 id="pdf-dialog-title">Overleaf 最新编译结果预览</h2>
+    </div>
+    <div class="dialog-head-actions">
+      <button class="btn btn-sm btn-subtle" id="btn-pdf-recompile">重新编译刷新</button>
+      <a class="btn btn-sm btn-subtle" href="/api/overleaf/pdf" target="_blank" rel="noopener">新窗口打开 ↗</a>
+      <a class="btn btn-sm btn-subtle" id="pdf-overleaf-link" target="_blank" rel="noopener" hidden>前往 Overleaf ↗</a>
+      <button class="btn btn-quiet btn-sm" data-close="pdf-dialog" aria-label="关闭">✕</button>
+    </div>
+  </div>
+  <div class="pdf-body" id="pdf-body">
+    <iframe id="pdf-frame" title="Compiled PDF"></iframe>
+  </div>
+</dialog>
+
+<!-- Push History Dialog -->
+<dialog id="history-dialog" class="studio-dialog">
+  <div class="dialog-head">
+    <div>
+      <div class="kicker">OVERLEAF DEPLOYMENT LOG</div>
+      <h2>推送与编译历史</h2>
+    </div>
+    <button class="btn btn-quiet btn-sm" data-close="history-dialog" aria-label="关闭">✕</button>
+  </div>
+  <div class="dialog-body" id="history-body"></div>
+  <div class="dialog-actions">
+    <button class="btn btn-primary" data-close="history-dialog">完成</button>
+  </div>
+</dialog>
+
+<!-- Chinese Edits Pending English Sync Dialog -->
+<dialog id="zh-sync-dialog" class="studio-dialog">
+  <div class="dialog-head">
+    <div>
+      <div class="kicker">ZH → EN LATEX SYNC QUEUE</div>
+      <h2>您已直接修改的中文定稿（待同步英文 LaTeX）</h2>
+    </div>
+    <button class="btn btn-quiet btn-sm" data-close="zh-sync-dialog" aria-label="关闭">✕</button>
+  </div>
+  <div class="dialog-body" id="zh-sync-body"></div>
+  <div class="dialog-actions">
+    <button class="btn btn-subtle" id="btn-copy-sync-prompt">复制同步口令发给助手</button>
+    <button class="btn btn-primary" data-close="zh-sync-dialog">关闭</button>
+  </div>
+</dialog>
+
+<div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+
+<script src="/app.js?v=2.0.2"></script>
+</body>
+</html>

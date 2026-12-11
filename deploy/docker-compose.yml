@@ -1,0 +1,18 @@
+# Safe local-loopback Docker Compose template for Paper Revision Studio.
+# Publishes ONLY on host 127.0.0.1:18092 to prevent unauthenticated LAN/WAN exposure.
+services:
+  paper-revision-studio:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile
+    ports:
+      - "127.0.0.1:18092:18092"
+    environment:
+      # Optional: if exposing behind an authenticated reverse proxy, explicitly list its Host here:
+      # ALLOWED_HOSTS: "rev.example.com"
+      PYTHONUNBUFFERED: "1"
+    volumes:
+      - ../data:/app/data
+      # Optional: mount chmod-600 Overleaf credentials read-only
+      # - ../.overleaf.env:/app/.overleaf.env:ro
+    restart: unless-stopped

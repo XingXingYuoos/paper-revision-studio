@@ -1,0 +1,7 @@
+# Paper Revision Studio uses Python 3.10+ standard library only.
+# No third-party Python packages are required at runtime.
+#
+# Verified standard-library modules:
+#   argparse, datetime, hashlib, http.cookiejar, http.server, json,
+#   mimetypes, os, pathlib, re, ssl, threading, time, urllib.error,
+#   urllib.parse, urllib.request

@@ -1,0 +1,20 @@
+[Unit]
+Description=Paper Revision Studio (Three-Pane LaTeX Revision Workbench)
+After=network-online.target
+
+[Service]
+Type=simple
+# Update this path to your installation directory
+WorkingDirectory=/opt/paper-revision-studio
+Environment=PYTHONUNBUFFERED=1
+# Optional: point to a chmod-600 Overleaf MCP credential file
+# Environment=OVERLEAF_ENV_FILE=/opt/paper-revision-studio/.overleaf.env
+# Optional: when behind an authenticated reverse proxy, explicitly whitelist its Host header:
+# Environment=ALLOWED_HOSTS=rev.example.com
+# Default binds to loopback (127.0.0.1) and allows only loopback Host headers
+ExecStart=/usr/bin/python3 -u /opt/paper-revision-studio/server.py --host 127.0.0.1 --port 18092
+Restart=always
+RestartSec=3
+
+[Install]
+WantedBy=default.target

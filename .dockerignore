@@ -1,0 +1,14 @@
+# Keep local credentials and generated manuscript state out of image layers.
+.git
+__pycache__
+*.pyc
+.env
+.env.*
+*.env
+data/state.json
+data/state.previous.json
+data/push_history.json
+data/live_main.tex
+data/latest_output.pdf
+*.bak
+*.tmp
